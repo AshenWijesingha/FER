@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sri Lanka Flood Emergency Response System</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS and JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Leaflet Heat Map Plugin -->
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    
+    <!-- Chart.js for analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts - Distinctive Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;900&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --color-emergency: #dc2626;
+            --color-warning: #f59e0b;
+            --color-safe: #10b981;
+            --color-info: #3b82f6;
+            --color-critical: #7c3aed;
+            --gradient-emergency: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+            --gradient-warning: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
+            --gradient-safe: linear-gradient(135deg, #10b981 0%, #047857 100%);
+        }
+        
+        * {
+            font-family: 'DM Sans', sans-serif;
+        }
+        
+        h1, h2, h3, h4, h5, h6 {
+            font-family: 'Archivo', sans-serif;
+            font-weight: 700;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+        }
+        
+        .map-container {
+            height: 700px;
+            border-radius: 1rem;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            position: relative;
+        }
+        
+        .emergency-pulse {
+            animation: pulse-red 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        @keyframes pulse-red {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: .7;
+            }
+        }
+        
+        .alert-banner {
+            background: var(--gradient-emergency);
+            animation: slide-down 0.5s ease-out;
+        }
+        
+        @keyframes slide-down {
+            from {
+                transform: translateY(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+        
+        .stat-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            background: rgba(255, 255, 255, 0.08);
+        }
+        
+        .glass-card {
+            backdrop-filter: blur(16px) saturate(180%);
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.125);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+        
+        .emergency-button {
+            background: var(--gradient-emergency);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .emergency-button::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        .emergency-button:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        .emergency-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(220, 38, 38, 0.5);
+        }
+        
+        .loading-spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .alert-item {
+            animation: slide-in 0.5s ease-out;
+            border-left: 4px solid;
+        }
+        
+        @keyframes slide-in {
+            from {
+                transform: translateX(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .severity-critical {
+            border-left-color: var(--color-emergency);
+            background: linear-gradient(90deg, rgba(220, 38, 38, 0.1) 0%, rgba(220, 38, 38, 0) 100%);
+        }
+        
+        .severity-high {
+            border-left-color: var(--color-warning);
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.1) 0%, rgba(245, 158, 11, 0) 100%);
+        }
+        
+        .severity-medium {
+            border-left-color: var(--color-info);
+            background: linear-gradient(90deg, rgba(59, 130, 246, 0.1) 0%, rgba(59, 130, 246, 0) 100%);
+        }
+        
+        .weather-card {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(124, 58, 237, 0.1) 100%);
+        }
+        
+        .evacuation-route {
+            stroke-dasharray: 10, 5;
+            animation: dash 20s linear infinite;
+        }
+        
+        @keyframes dash {
+            to {
+                stroke-dashoffset: -100;
+            }
+        }
+        
+        .notification-badge {
+            animation: bounce 2s infinite;
+        }
+        
+        @keyframes bounce {
+            0%, 100% {
+                transform: translateY(-25%);
+                animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+            }
+            50% {
+                transform: translateY(0);
+                animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+            }
+        }
+        
+        .risk-zone-high {
+            background: rgba(220, 38, 38, 0.2);
+            border: 2px solid var(--color-emergency);
+        }
+        
+        .risk-zone-medium {
+            background: rgba(245, 158, 11, 0.2);
+            border: 2px solid var(--color-warning);
+        }
+        
+        .risk-zone-low {
+            background: rgba(16, 185, 129, 0.2);
+            border: 2px solid var(--color-safe);
+        }
+        
+        .timeline-item {
+            position: relative;
+            padding-left: 2rem;
+        }
+        
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--color-info);
+            border: 3px solid rgba(59, 130, 246, 0.3);
+        }
+        
+        .timeline-item::after {
+            content: '';
+            position: absolute;
+            left: 5px;
+            top: 12px;
+            width: 2px;
+            height: calc(100% + 1rem);
+            background: rgba(59, 130, 246, 0.2);
+        }
+        
+        .timeline-item:last-child::after {
+            display: none;
+        }
+        
+        .contact-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .contact-card:hover {
+            transform: translateX(10px);
+            background: rgba(255, 255, 255, 0.05);
+        }
+        
+        .resource-meter {
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        
+        .resource-fill {
+            height: 100%;
+            border-radius: 999px;
+            transition: width 1s ease;
+        }
+        
+        .modal-backdrop {
+            backdrop-filter: blur(8px);
+            animation: fade-in 0.3s ease;
+        }
+        
+        @keyframes fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        .modal-content {
+            animation: modal-slide 0.3s ease;
+        }
+        
+        @keyframes modal-slide {
+            from {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        /* Scrollbar Styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        
+        .live-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: #ef4444;
+            border-radius: 50%;
+            animation: pulse-live 2s infinite;
+        }
+        
+        @keyframes pulse-live {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            }
+            50% {
+                box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+            }
+        }
+
+        .heatmap-legend {
+            background: rgba(15, 23, 42, 0.9);
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .safety-checklist-item {
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .safety-checklist-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .safety-checklist-item.completed {
+            opacity: 0.6;
+            text-decoration: line-through;
+        }
+    </style>
+</head>
+<body class="text-white">
+    <!-- Emergency Alert Banner -->
+    <div id="emergencyBanner" class="alert-banner hidden">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <i class="fas fa-exclamation-triangle text-2xl emergency-pulse"></i>
+                    <div>
+                        <p class="font-bold text-lg">FLOOD ALERT ACTIVE</p>
+                        <p class="text-sm opacity-90" id="alertMessage">High flood risk detected in your area. Stay alert and follow evacuation orders.</p>
+                    </div>
+                </div>
+                <button onclick="dismissAlert()" class="text-white hover:bg-white/20 px-4 py-2 rounded-lg transition">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="glass-card sticky top-0 z-40 border-b border-white/10">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="bg-gradient-to-br from-blue-500 to-purple-600 p-3 rounded-xl shadow-lg">
+                        <i class="fas fa-water text-2xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-black tracking-tight">Flood Emergency Response</h1>
+                        <div class="flex items-center space-x-2 text-sm text-gray-300">
+                            <span class="live-indicator"></span>
+                            <span>Live Monitoring System</span>
+                            <span class="mx-2">•</span>
+                            <span id="headerLastUpdate">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button onclick="openEmergencyModal()" class="emergency-button px-6 py-3 rounded-xl text-white font-bold shadow-lg relative z-10">
+                        <i class="fas fa-phone-volume mr-2"></i>EMERGENCY CALL
+                    </button>
+                    <button onclick="toggleNotifications()" class="relative glass-card px-4 py-3 rounded-xl hover:bg-white/10 transition">
+                        <i class="fas fa-bell text-xl"></i>
+                        <span id="notificationBadge" class="notification-badge absolute -top-1 -right-1 bg-red-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center font-bold">3</span>
+                    </button>
+                    <button onclick="refreshAllData()" class="glass-card px-4 py-3 rounded-xl hover:bg-white/10 transition">
+                        <i class="fas fa-sync-alt text-xl"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="container mx-auto px-4 py-6">
+        <!-- Critical Statistics Dashboard -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+            <!-- Active Alerts -->
+            <div class="stat-card rounded-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-red-500/20 to-transparent rounded-full -mr-16 -mt-16"></div>
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-3">
+                        <i class="fas fa-exclamation-triangle text-3xl text-red-400"></i>
+                        <span class="text-xs font-bold bg-red-500/20 text-red-400 px-3 py-1 rounded-full">CRITICAL</span>
+                    </div>
+                    <p class="text-4xl font-black mb-1" id="activeAlerts">0</p>
+                    <p class="text-sm text-gray-400">Active Alerts</p>
+                </div>
+            </div>
+
+            <!-- People at Risk -->
+            <div class="stat-card rounded-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-orange-500/20 to-transparent rounded-full -mr-16 -mt-16"></div>
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-3">
+                        <i class="fas fa-users text-3xl text-orange-400"></i>
+                        <span class="text-xs font-bold bg-orange-500/20 text-orange-400 px-3 py-1 rounded-full">HIGH</span>
+                    </div>
+                    <p class="text-4xl font-black mb-1" id="peopleAtRisk">0</p>
+                    <p class="text-sm text-gray-400">People at Risk</p>
+                </div>
+            </div>
+
+            <!-- Evacuation Centers -->
+            <div class="stat-card rounded-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-500/20 to-transparent rounded-full -mr-16 -mt-16"></div>
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-3">
+                        <i class="fas fa-home text-3xl text-green-400"></i>
+                        <span class="text-xs font-bold bg-green-500/20 text-green-400 px-3 py-1 rounded-full">ACTIVE</span>
+                    </div>
+                    <p class="text-4xl font-black mb-1" id="evacuationCenters">0</p>
+                    <p class="text-sm text-gray-400">Evacuation Centers</p>
+                </div>
+            </div>
+
+            <!-- Emergency Teams -->
+            <div class="stat-card rounded-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-blue-500/20 to-transparent rounded-full -mr-16 -mt-16"></div>
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-3">
+                        <i class="fas fa-ambulance text-3xl text-blue-400"></i>
+                        <span class="text-xs font-bold bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full">DEPLOYED</span>
+                    </div>
+                    <p class="text-4xl font-black mb-1" id="emergencyTeams">0</p>
+                    <p class="text-sm text-gray-400">Emergency Teams</p>
+                </div>
+            </div>
+
+            <!-- Affected Areas -->
+            <div class="stat-card rounded-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-purple-500/20 to-transparent rounded-full -mr-16 -mt-16"></div>
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-3">
+                        <i class="fas fa-map-marked-alt text-3xl text-purple-400"></i>
+                        <span class="text-xs font-bold bg-purple-500/20 text-purple-400 px-3 py-1 rounded-full">MONITORED</span>
+                    </div>
+                    <p class="text-4xl font-black mb-1" id="affectedAreas">0</p>
+                    <p class="text-sm text-gray-400">Affected Areas</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left Column - Map and Analytics (2/3) -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Interactive Flood Risk Map -->
+                <div class="glass-card rounded-2xl overflow-hidden">
+                    <div class="bg-gradient-to-r from-blue-600 to-purple-600 p-5">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="text-2xl font-black tracking-tight">Real-Time Flood Risk Map</h2>
+                                <p class="text-sm text-blue-100 mt-1">Live monitoring with heatmap visualization</p>
+                            </div>
+                            <div class="flex space-x-2">
+                                <button onclick="toggleLayer('heatmap')" class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-sm font-semibold">
+                                    <i class="fas fa-fire mr-2"></i>Heatmap
+                                </button>
+                                <button onclick="toggleLayer('evacuation')" class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-sm font-semibold">
+                                    <i class="fas fa-route mr-2"></i>Routes
+                                </button>
+                                <button onclick="toggleLayer('shelters')" class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-sm font-semibold">
+                                    <i class="fas fa-home mr-2"></i>Shelters
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="p-5">
+                        <!-- Map Controls -->
+                        <div class="mb-4 grid grid-cols-2 md:grid-cols-4 gap-2">
+                            <button onclick="filterRiskLevel('all')" class="filter-risk-btn active px-4 py-2 rounded-xl glass-card hover:bg-white/10 transition text-sm font-semibold">
+                                <i class="fas fa-globe mr-2"></i>All Zones
+                            </button>
+                            <button onclick="filterRiskLevel('high')" class="filter-risk-btn px-4 py-2 rounded-xl glass-card hover:bg-white/10 transition text-sm font-semibold">
+                                <i class="fas fa-exclamation-circle text-red-400 mr-2"></i>High Risk
+                            </button>
+                            <button onclick="filterRiskLevel('medium')" class="filter-risk-btn px-4 py-2 rounded-xl glass-card hover:bg-white/10 transition text-sm font-semibold">
+                                <i class="fas fa-exclamation-triangle text-yellow-400 mr-2"></i>Medium Risk
+                            </button>
+                            <button onclick="filterRiskLevel('low')" class="filter-risk-btn px-4 py-2 rounded-xl glass-card hover:bg-white/10 transition text-sm font-semibold">
+                                <i class="fas fa-check-circle text-green-400 mr-2"></i>Low Risk
+                            </button>
+                        </div>
+                        
+                        <!-- Map Container -->
+                        <div id="floodMap" class="map-container"></div>
+                        
+                        <!-- Map Legend and Info -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                            <div class="glass-card rounded-xl p-4">
+                                <h4 class="font-bold text-sm mb-3 flex items-center">
+                                    <i class="fas fa-layer-group mr-2 text-blue-400"></i>
+                                    Risk Levels
+                                </h4>
+                                <div class="space-y-2">
+                                    <div class="flex items-center justify-between text-sm">
+                                        <div class="flex items-center">
+                                            <div class="w-4 h-4 bg-red-500 rounded mr-2"></div>
+                                            <span>High Risk</span>
+                                        </div>
+                                        <span class="font-bold text-red-400" id="highRiskCount">0</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-sm">
+                                        <div class="flex items-center">
+                                            <div class="w-4 h-4 bg-yellow-500 rounded mr-2"></div>
+                                            <span>Medium Risk</span>
+                                        </div>
+                                        <span class="font-bold text-yellow-400" id="mediumRiskCount">0</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-sm">
+                                        <div class="flex items-center">
+                                            <div class="w-4 h-4 bg-green-500 rounded mr-2"></div>
+                                            <span>Low Risk</span>
+                                        </div>
+                                        <span class="font-bold text-green-400" id="lowRiskCount">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="glass-card rounded-xl p-4">
+                                <h4 class="font-bold text-sm mb-3 flex items-center">
+                                    <i class="fas fa-map-pin mr-2 text-purple-400"></i>
+                                    Map Markers
+                                </h4>
+                                <div class="space-y-2 text-sm">
+                                    <div class="flex items-center">
+                                        <i class="fas fa-home text-green-400 w-5 mr-2"></i>
+                                        <span>Evacuation Centers</span>
+                                    </div>
+                                    <div class="flex items-center">
+                                        <i class="fas fa-hospital text-blue-400 w-5 mr-2"></i>
+                                        <span>Medical Facilities</span>
+                                    </div>
+                                    <div class="flex items-center">
+                                        <i class="fas fa-truck text-orange-400 w-5 mr-2"></i>
+                                        <span>Relief Distribution</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Weather & Forecast -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Current Weather -->
+                    <div class="glass-card rounded-2xl p-6 weather-card">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-xl font-bold flex items-center">
+                                <i class="fas fa-cloud-rain mr-3 text-blue-400 text-2xl"></i>
+                                Current Weather
+                            </h3>
+                            <div class="text-right">
+                                <p class="text-3xl font-black" id="currentTemp">--°C</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 mt-4">
+                            <div class="glass-card rounded-xl p-3">
+                                <p class="text-xs text-gray-400 mb-1">Rainfall</p>
+                                <p class="text-lg font-bold" id="rainfall">-- mm</p>
+                            </div>
+                            <div class="glass-card rounded-xl p-3">
+                                <p class="text-xs text-gray-400 mb-1">Humidity</p>
+                                <p class="text-lg font-bold" id="humidity">--%</p>
+                            </div>
+                            <div class="glass-card rounded-xl p-3">
+                                <p class="text-xs text-gray-400 mb-1">Wind Speed</p>
+                                <p class="text-lg font-bold" id="windSpeed">-- km/h</p>
+                            </div>
+                            <div class="glass-card rounded-xl p-3">
+                                <p class="text-xs text-gray-400 mb-1">Pressure</p>
+                                <p class="text-lg font-bold" id="pressure">-- hPa</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Water Level Chart -->
+                    <div class="glass-card rounded-2xl p-6">
+                        <h3 class="text-xl font-bold mb-4 flex items-center">
+                            <i class="fas fa-chart-line mr-3 text-green-400 text-2xl"></i>
+                            Water Levels (24h)
+                        </h3>
+                        <div style="height: 180px;">
+                            <canvas id="waterLevelChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Analytics Dashboard -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Affected Districts -->
+                    <div class="glass-card rounded-2xl p-6">
+                        <h3 class="text-lg font-bold mb-4 flex items-center">
+                            <i class="fas fa-chart-pie mr-2 text-purple-400"></i>
+                            Affected Districts
+                        </h3>
+                        <div style="height: 250px;">
+                            <canvas id="districtChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Alert Timeline -->
+                    <div class="glass-card rounded-2xl p-6">
+                        <h3 class="text-lg font-bold mb-4 flex items-center">
+                            <i class="fas fa-clock mr-2 text-orange-400"></i>
+                            Alert Trends
+                        </h3>
+                        <div style="height: 250px;">
+                            <canvas id="alertTrendChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Resource Allocation -->
+                    <div class="glass-card rounded-2xl p-6">
+                        <h3 class="text-lg font-bold mb-4 flex items-center">
+                            <i class="fas fa-boxes mr-2 text-blue-400"></i>
+                            Resources
+                        </h3>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Food Supplies</span>
+                                    <span class="font-bold">78%</span>
+                                </div>
+                                <div class="resource-meter">
+                                    <div class="resource-fill bg-gradient-to-r from-green-500 to-green-600" style="width: 78%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Medical Supplies</span>
+                                    <span class="font-bold">65%</span>
+                                </div>
+                                <div class="resource-meter">
+                                    <div class="resource-fill bg-gradient-to-r from-blue-500 to-blue-600" style="width: 65%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Rescue Equipment</span>
+                                    <span class="font-bold">45%</span>
+                                </div>
+                                <div class="resource-meter">
+                                    <div class="resource-fill bg-gradient-to-r from-yellow-500 to-yellow-600" style="width: 45%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Shelter Capacity</span>
+                                    <span class="font-bold">82%</span>
+                                </div>
+                                <div class="resource-meter">
+                                    <div class="resource-fill bg-gradient-to-r from-purple-500 to-purple-600" style="width: 82%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column - Alerts and Information (1/3) -->
+            <div class="space-y-6">
+                <!-- Live Alerts Feed -->
+                <div class="glass-card rounded-2xl p-6 max-h-[600px] overflow-y-auto">
+                    <div class="flex items-center justify-between mb-4 sticky top-0 glass-card -m-6 p-6 mb-6">
+                        <h3 class="text-xl font-bold flex items-center">
+                            <i class="fas fa-bell mr-3 text-red-400"></i>
+                            Live Alerts
+                        </h3>
+                        <span class="text-xs font-bold bg-red-500/20 text-red-400 px-3 py-1 rounded-full">
+                            <span class="live-indicator mr-2"></span>LIVE
+                        </span>
+                    </div>
+                    <div id="alertsFeed" class="space-y-3">
+                        <div class="flex justify-center py-8">
+                            <div class="loading-spinner"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Emergency Contacts -->
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-phone-alt mr-3 text-green-400"></i>
+                        Emergency Contacts
+                    </h3>
+                    <div class="space-y-2">
+                        <div class="contact-card glass-card rounded-xl p-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <div class="bg-red-500/20 p-3 rounded-xl">
+                                        <i class="fas fa-ambulance text-red-400"></i>
+                                    </div>
+                                    <div>
+                                        <p class="font-bold">Emergency Services</p>
+                                        <p class="text-2xl font-black text-red-400">119</p>
+                                    </div>
+                                </div>
+                                <a href="tel:119" class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg transition">
+                                    <i class="fas fa-phone"></i>
+                                </a>
+                            </div>
+                        </div>
+                        
+                        <div class="contact-card glass-card rounded-xl p-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <div class="bg-blue-500/20 p-3 rounded-xl">
+                                        <i class="fas fa-shield-alt text-blue-400"></i>
+                                    </div>
+                                    <div>
+                                        <p class="font-bold">Disaster Management</p>
+                                        <p class="text-xl font-black text-blue-400">117</p>
+                                    </div>
+                                </div>
+                                <a href="tel:117" class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg transition">
+                                    <i class="fas fa-phone"></i>
+                                </a>
+                            </div>
+                        </div>
+                        
+                        <div class="contact-card glass-card rounded-xl p-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <div class="bg-orange-500/20 p-3 rounded-xl">
+                                        <i class="fas fa-fire-extinguisher text-orange-400"></i>
+                                    </div>
+                                    <div>
+                                        <p class="font-bold">Fire & Rescue</p>
+                                        <p class="text-xl font-black text-orange-400">110</p>
+                                    </div>
+                                </div>
+                                <a href="tel:110" class="bg-orange-500 hover:bg-orange-600 px-4 py-2 rounded-lg transition">
+                                    <i class="fas fa-phone"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <div class="contact-card glass-card rounded-xl p-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <div class="bg-green-500/20 p-3 rounded-xl">
+                                        <i class="fas fa-hospital text-green-400"></i>
+                                    </div>
+                                    <div>
+                                        <p class="font-bold">Health Emergency</p>
+                                        <p class="text-xl font-black text-green-400">1990</p>
+                                    </div>
+                                </div>
+                                <a href="tel:1990" class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded-lg transition">
+                                    <i class="fas fa-phone"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Safety Checklist -->
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-clipboard-check mr-3 text-yellow-400"></i>
+                        Safety Checklist
+                    </h3>
+                    <div class="space-y-2" id="safetyChecklist">
+                        <div class="safety-checklist-item glass-card rounded-xl p-3 flex items-center space-x-3" onclick="toggleChecklistItem(this)">
+                            <input type="checkbox" class="w-5 h-5 rounded">
+                            <span class="text-sm">Emergency kit prepared</span>
+                        </div>
+                        <div class="safety-checklist-item glass-card rounded-xl p-3 flex items-center space-x-3" onclick="toggleChecklistItem(this)">
+                            <input type="checkbox" class="w-5 h-5 rounded">
+                            <span class="text-sm">Important documents secured</span>
+                        </div>
+                        <div class="safety-checklist-item glass-card rounded-xl p-3 flex items-center space-x-3" onclick="toggleChecklistItem(this)">
+                            <input type="checkbox" class="w-5 h-5 rounded">
+                            <span class="text-sm">Evacuation route identified</span>
+                        </div>
+                        <div class="safety-checklist-item glass-card rounded-xl p-3 flex items-center space-x-3" onclick="toggleChecklistItem(this)">
+                            <input type="checkbox" class="w-5 h-5 rounded">
+                            <span class="text-sm">Emergency contacts saved</span>
+                        </div>
+                        <div class="safety-checklist-item glass-card rounded-xl p-3 flex items-center space-x-3" onclick="toggleChecklistItem(this)">
+                            <input type="checkbox" class="w-5 h-5 rounded">
+                            <span class="text-sm">Valuables moved to higher ground</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Updates Timeline -->
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-history mr-3 text-indigo-400"></i>
+                        Recent Updates
+                    </h3>
+                    <div class="space-y-4" id="updatesTimeline">
+                        <div class="timeline-item">
+                            <p class="text-xs text-gray-400">2 minutes ago</p>
+                            <p class="text-sm font-semibold mt-1">Loading updates...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Actions -->
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-bolt mr-3 text-yellow-400"></i>
+                        Quick Actions
+                    </h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="reportIncident()" class="glass-card hover:bg-white/10 rounded-xl p-4 transition text-center">
+                            <i class="fas fa-exclamation-circle text-2xl text-red-400 mb-2"></i>
+                            <p class="text-xs font-semibold">Report Incident</p>
+                        </button>
+                        <button onclick="findShelter()" class="glass-card hover:bg-white/10 rounded-xl p-4 transition text-center">
+                            <i class="fas fa-map-marker-alt text-2xl text-green-400 mb-2"></i>
+                            <p class="text-xs font-semibold">Find Shelter</p>
+                        </button>
+                        <button onclick="requestHelp()" class="glass-card hover:bg-white/10 rounded-xl p-4 transition text-center">
+                            <i class="fas fa-hands-helping text-2xl text-blue-400 mb-2"></i>
+                            <p class="text-xs font-semibold">Request Help</p>
+                        </button>
+                        <button onclick="shareLocation()" class="glass-card hover:bg-white/10 rounded-xl p-4 transition text-center">
+                            <i class="fas fa-location-arrow text-2xl text-purple-400 mb-2"></i>
+                            <p class="text-xs font-semibold">Share Location</p>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Emergency Contact Modal -->
+    <div id="emergencyModal" class="fixed inset-0 z-50 hidden">
+        <div class="modal-backdrop absolute inset-0 bg-black/80" onclick="closeEmergencyModal()"></div>
+        <div class="modal-content relative z-10 container mx-auto px-4 h-full flex items-center justify-center">
+            <div class="glass-card rounded-3xl p-8 max-w-2xl w-full">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-3xl font-black">Emergency Services</h2>
+                    <button onclick="closeEmergencyModal()" class="glass-card hover:bg-white/10 w-10 h-10 rounded-full flex items-center justify-center transition">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <a href="tel:119" class="emergency-button rounded-2xl p-6 text-center transition relative z-10">
+                        <i class="fas fa-ambulance text-4xl mb-3"></i>
+                        <p class="text-2xl font-black mb-1">119</p>
+                        <p class="text-sm opacity-90">Emergency Medical</p>
+                    </a>
+                    <a href="tel:117" class="glass-card hover:bg-white/10 rounded-2xl p-6 text-center transition border-2 border-blue-500">
+                        <i class="fas fa-shield-alt text-blue-400 text-4xl mb-3"></i>
+                        <p class="text-2xl font-black mb-1">117</p>
+                        <p class="text-sm opacity-90">Disaster Management</p>
+                    </a>
+                    <a href="tel:110" class="glass-card hover:bg-white/10 rounded-2xl p-6 text-center transition border-2 border-orange-500">
+                        <i class="fas fa-fire-extinguisher text-orange-400 text-4xl mb-3"></i>
+                        <p class="text-2xl font-black mb-1">110</p>
+                        <p class="text-sm opacity-90">Fire & Rescue</p>
+                    </a>
+                    <a href="tel:1990" class="glass-card hover:bg-white/10 rounded-2xl p-6 text-center transition border-2 border-green-500">
+                        <i class="fas fa-hospital text-green-400 text-4xl mb-3"></i>
+                        <p class="text-2xl font-black mb-1">1990</p>
+                        <p class="text-sm opacity-90">Health Emergency</p>
+                    </a>
+                </div>
+                <div class="mt-6 glass-card rounded-xl p-4">
+                    <p class="text-sm text-center">
+                        <i class="fas fa-info-circle mr-2 text-blue-400"></i>
+                        Your location will be automatically shared when you call emergency services
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="glass-card mt-12 py-6 border-t border-white/10">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row items-center justify-between">
+                <div class="mb-4 md:mb-0">
+                    <p class="text-sm font-semibold">© 2026 Sri Lanka Disaster Management Centre</p>
+                    <p class="text-xs text-gray-400 mt-1">Emergency Response & Coordination System</p>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <a href="#" class="text-sm hover:text-blue-400 transition">Privacy Policy</a>
+                    <span class="text-gray-600">•</span>
+                    <a href="#" class="text-sm hover:text-blue-400 transition">Terms of Service</a>
+                    <span class="text-gray-600">•</span>
+                    <a href="#" class="text-sm hover:text-blue-400 transition">Help Center</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Main JavaScript -->
+    <script>
+        // Global Variables
+        let map;
+        let irrigationData = [];
+        let floodAlerts = [];
+        let heatmapLayer;
+        let shelterMarkers = [];
+        let evacuationRoutes = [];
+        let waterLevelChart, districtChart, alertTrendChart;
+
+        // API Configuration
+        const API_BASE = 'https://gisapps.nsdi.gov.lk/server/rest/services/Srilanka/All_Layers/MapServer/110';
+
+        // Initialize Application
+        window.onload = function() {
+            initializeMap();
+            loadFloodData();
+            simulateWeatherData();
+            simulateAlerts();
+            updateTimestamp();
+            setInterval(updateTimestamp, 60000); // Update every minute
+            setInterval(simulateRealTimeUpdates, 30000); // Simulate updates every 30 seconds
+        };
+
+        // Initialize Leaflet Map
+        function initializeMap() {
+            map = L.map('floodMap').setView([7.8731, 80.7718], 8);
+
+            // Dark theme tile layer
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '© OpenStreetMap contributors © CARTO',
+                maxZoom: 19
+            }).addTo(map);
+
+            // Add scale control
+            L.control.scale({
+                position: 'bottomleft'
+            }).addTo(map);
+
+            // Add custom legend
+            addMapLegend();
+        }
+
+        // Add Map Legend
+        function addMapLegend() {
+            const legend = L.control({position: 'bottomright'});
+            legend.onAdd = function(map) {
+                const div = L.DomUtil.create('div', 'heatmap-legend');
+                div.innerHTML = `
+                    <div class="text-xs font-bold mb-2">Flood Risk Intensity</div>
+                    <div class="flex items-center space-x-2">
+                        <div style="width: 20px; height: 20px; background: #22c55e; border-radius: 4px;"></div>
+                        <span class="text-xs">Low</span>
+                    </div>
+                    <div class="flex items-center space-x-2 mt-1">
+                        <div style="width: 20px; height: 20px; background: #eab308; border-radius: 4px;"></div>
+                        <span class="text-xs">Medium</span>
+                    </div>
+                    <div class="flex items-center space-x-2 mt-1">
+                        <div style="width: 20px; height: 20px; background: #dc2626; border-radius: 4px;"></div>
+                        <span class="text-xs">High</span>
+                    </div>
+                `;
+                return div;
+            };
+            legend.addTo(map);
+        }
+
+        // Load Flood Data
+        async function loadFloodData() {
+            try {
+                const query = `${API_BASE}/query?where=1=1&outFields=*&returnGeometry=true&f=json`;
+                const response = await fetch(query);
+                const data = await response.json();
+
+                if (data.features) {
+                    irrigationData = data.features.map(feature => ({
+                        id: feature.attributes.objectid,
+                        name: feature.attributes.system_name || 'Unknown Area',
+                        district: feature.attributes.dsd_name || 'Unknown',
+                        area: feature.attributes['st_area(shape)'] || 0,
+                        geometry: feature.geometry,
+                        riskLevel: Math.random() > 0.5 ? 'high' : (Math.random() > 0.5 ? 'medium' : 'low'),
+                        population: Math.floor(Math.random() * 5000) + 500,
+                        waterLevel: (Math.random() * 5 + 1).toFixed(1)
+                    }));
+
+                    displayFloodZones();
+                    createHeatmap();
+                    addEvacuationCenters();
+                    updateStatistics();
+                    renderCharts();
+                }
+            } catch (error) {
+                console.error('Error loading flood data:', error);
+            }
+        }
+
+        // Display Flood Zones
+        function displayFloodZones(filter = 'all') {
+            // Clear existing layers
+            map.eachLayer(layer => {
+                if (layer instanceof L.Polygon) {
+                    map.removeLayer(layer);
+                }
+            });
+
+            irrigationData.forEach(zone => {
+                if (filter !== 'all' && zone.riskLevel !== filter) return;
+                
+                if (zone.geometry && zone.geometry.rings) {
+                    const color = getRiskColor(zone.riskLevel);
+                    const coordinates = zone.geometry.rings[0].map(coord => [coord[1], coord[0]]);
+                    
+                    const polygon = L.polygon(coordinates, {
+                        color: color,
+                        fillColor: color,
+                        fillOpacity: 0.4,
+                        weight: 2
+                    });
+
+                    const popupContent = `
+                        <div class="p-3 min-w-[200px]">
+                            <h4 class="font-bold text-lg mb-2 text-gray-900">${zone.name}</h4>
+                            <div class="space-y-1 text-sm">
+                                <p><strong>Risk Level:</strong> <span class="font-bold" style="color: ${color}">${zone.riskLevel.toUpperCase()}</span></p>
+                                <p><strong>District:</strong> ${zone.district}</p>
+                                <p><strong>Population:</strong> ${zone.population.toLocaleString()}</p>
+                                <p><strong>Water Level:</strong> ${zone.waterLevel}m</p>
+                            </div>
+                            <button onclick="initiateEvacuation('${zone.id}')" class="mt-3 w-full bg-red-500 text-white py-2 px-4 rounded-lg hover:bg-red-600 transition font-semibold">
+                                <i class="fas fa-exclamation-triangle mr-2"></i>Initiate Evacuation
+                            </button>
+                        </div>
+                    `;
+
+                    polygon.bindPopup(popupContent);
+                    polygon.addTo(map);
+                }
+            });
+        }
+
+        // Create Heatmap
+        function createHeatmap() {
+            const heatData = irrigationData.map(zone => {
+                if (zone.geometry && zone.geometry.rings) {
+                    const center = getPolygonCenter(zone.geometry.rings[0]);
+                    const intensity = zone.riskLevel === 'high' ? 1 : (zone.riskLevel === 'medium' ? 0.6 : 0.3);
+                    return [center[1], center[0], intensity];
+                }
+                return null;
+            }).filter(Boolean);
+
+            if (heatmapLayer) {
+                map.removeLayer(heatmapLayer);
+            }
+
+            heatmapLayer = L.heatLayer(heatData, {
+                radius: 25,
+                blur: 35,
+                maxZoom: 10,
+                gradient: {
+                    0.0: '#10b981',
+                    0.5: '#eab308',
+                    1.0: '#dc2626'
+                }
+            });
+        }
+
+        // Get Polygon Center
+        function getPolygonCenter(coordinates) {
+            let x = 0, y = 0;
+            coordinates.forEach(coord => {
+                x += coord[0];
+                y += coord[1];
+            });
+            return [x / coordinates.length, y / coordinates.length];
+        }
+
+        // Add Evacuation Centers
+        function addEvacuationCenters() {
+            const centers = [
+                {lat: 7.2906, lng: 80.6337, name: "Kandy Emergency Center", capacity: 500, occupied: 287},
+                {lat: 6.9271, lng: 79.8612, name: "Colombo Central Shelter", capacity: 1000, occupied: 650},
+                {lat: 8.3114, lng: 80.4037, name: "Anuradhapura Relief Camp", capacity: 750, occupied: 423},
+                {lat: 6.0535, lng: 80.2210, name: "Galle Emergency Hub", capacity: 400, occupied: 195},
+                {lat: 7.9553, lng: 81.0188, name: "Polonnaruwa Shelter", capacity: 600, occupied: 340}
+            ];
+
+            centers.forEach(center => {
+                const icon = L.divIcon({
+                    className: 'custom-shelter-icon',
+                    html: `<div style="background: #10b981; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
+                        <i class="fas fa-home" style="color: white; font-size: 14px;"></i>
+                    </div>`,
+                    iconSize: [30, 30]
+                });
+
+                const marker = L.marker([center.lat, center.lng], {icon: icon});
+                
+                const popupContent = `
+                    <div class="p-3 min-w-[220px]">
+                        <h4 class="font-bold text-lg mb-2 text-gray-900">${center.name}</h4>
+                        <div class="space-y-2 text-sm">
+                            <div>
+                                <div class="flex justify-between mb-1">
+                                    <span>Capacity:</span>
+                                    <span class="font-bold">${center.occupied}/${center.capacity}</span>
+                                </div>
+                                <div style="height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden;">
+                                    <div style="width: ${(center.occupied/center.capacity*100)}%; height: 100%; background: ${center.occupied/center.capacity > 0.8 ? '#dc2626' : '#10b981'}; border-radius: 999px;"></div>
+                                </div>
+                            </div>
+                            <p><strong>Status:</strong> <span style="color: #10b981">● ACTIVE</span></p>
+                            <p><strong>Available Beds:</strong> ${center.capacity - center.occupied}</p>
+                        </div>
+                        <button onclick="navigateToShelter(${center.lat}, ${center.lng})" class="mt-3 w-full bg-green-500 text-white py-2 px-4 rounded-lg hover:bg-green-600 transition font-semibold">
+                            <i class="fas fa-directions mr-2"></i>Get Directions
+                        </button>
+                    </div>
+                `;
+
+                marker.bindPopup(popupContent);
+                marker.addTo(map);
+                shelterMarkers.push(marker);
+            });
+        }
+
+        // Get Risk Color
+        function getRiskColor(riskLevel) {
+            const colors = {
+                'high': '#dc2626',
+                'medium': '#eab308',
+                'low': '#10b981'
+            };
+            return colors[riskLevel] || '#6b7280';
+        }
+
+        // Update Statistics
+        function updateStatistics() {
+            const highRisk = irrigationData.filter(z => z.riskLevel === 'high');
+            const mediumRisk = irrigationData.filter(z => z.riskLevel === 'medium');
+            const lowRisk = irrigationData.filter(z => z.riskLevel === 'low');
+
+            document.getElementById('activeAlerts').textContent = highRisk.length + mediumRisk.length;
+            document.getElementById('peopleAtRisk').textContent = irrigationData.reduce((sum, z) => sum + z.population, 0).toLocaleString();
+            document.getElementById('evacuationCenters').textContent = shelterMarkers.length;
+            document.getElementById('emergencyTeams').textContent = Math.floor(Math.random() * 20) + 35;
+            document.getElementById('affectedAreas').textContent = irrigationData.length;
+
+            document.getElementById('highRiskCount').textContent = highRisk.length;
+            document.getElementById('mediumRiskCount').textContent = mediumRisk.length;
+            document.getElementById('lowRiskCount').textContent = lowRisk.length;
+        }
+
+        // Simulate Weather Data
+        function simulateWeatherData() {
+            document.getElementById('currentTemp').textContent = (25 + Math.random() * 5).toFixed(1) + '°C';
+            document.getElementById('rainfall').textContent = (Math.random() * 50 + 10).toFixed(1) + ' mm';
+            document.getElementById('humidity').textContent = (70 + Math.random() * 20).toFixed(0) + '%';
+            document.getElementById('windSpeed').textContent = (10 + Math.random() * 15).toFixed(1) + ' km/h';
+            document.getElementById('pressure').textContent = (1010 + Math.random() * 10).toFixed(0) + ' hPa';
+
+            // Create water level chart
+            const ctx = document.getElementById('waterLevelChart').getContext('2d');
+            const hours = Array.from({length: 24}, (_, i) => i + 'h');
+            const levels = Array.from({length: 24}, () => Math.random() * 3 + 1);
+
+            waterLevelChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: hours.filter((_, i) => i % 3 === 0),
+                    datasets: [{
+                        label: 'Water Level (m)',
+                        data: levels.filter((_, i) => i % 3 === 0),
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#10b981'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#9ca3af'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#9ca3af'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Simulate Alerts
+        function simulateAlerts() {
+            const severities = ['critical', 'high', 'medium'];
+            const messages = [
+                'Heavy rainfall detected in northern regions',
+                'Water level rising rapidly in Mahaweli River',
+                'Evacuation recommended for low-lying areas',
+                'Flash flood warning issued for Colombo district',
+                'Emergency services deployed to affected areas',
+                'Road closures reported due to flooding',
+                'Power outage in several flood-affected zones'
+            ];
+
+            floodAlerts = Array.from({length: 8}, (_, i) => ({
+                id: i + 1,
+                severity: severities[Math.floor(Math.random() * severities.length)],
+                message: messages[Math.floor(Math.random() * messages.length)],
+                district: irrigationData[Math.floor(Math.random() * irrigationData.length)]?.district || 'Unknown',
+                time: new Date(Date.now() - Math.random() * 3600000).toISOString()
+            }));
+
+            displayAlerts();
+        }
+
+        // Display Alerts
+        function displayAlerts() {
+            const feedContainer = document.getElementById('alertsFeed');
+            feedContainer.innerHTML = floodAlerts.map(alert => {
+                const timeAgo = getTimeAgo(new Date(alert.time));
+                return `
+                    <div class="alert-item severity-${alert.severity} glass-card rounded-xl p-4">
+                        <div class="flex items-start justify-between mb-2">
+                            <span class="text-xs font-bold bg-${getSeverityColor(alert.severity)}-500/20 text-${getSeverityColor(alert.severity)}-400 px-3 py-1 rounded-full uppercase">
+                                ${alert.severity}
+                            </span>
+                            <span class="text-xs text-gray-400">${timeAgo}</span>
+                        </div>
+                        <p class="font-semibold text-sm mb-2">${alert.message}</p>
+                        <div class="flex items-center text-xs text-gray-400">
+                            <i class="fas fa-map-marker-alt mr-1"></i>
+                            <span>${alert.district}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Get Severity Color
+        function getSeverityColor(severity) {
+            const colors = {
+                'critical': 'red',
+                'high': 'orange',
+                'medium': 'blue'
+            };
+            return colors[severity] || 'gray';
+        }
+
+        // Get Time Ago
+        function getTimeAgo(date) {
+            const seconds = Math.floor((new Date() - date) / 1000);
+            if (seconds < 60) return `${seconds}s ago`;
+            if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+            if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+            return `${Math.floor(seconds / 86400)}d ago`;
+        }
+
+        // Render Charts
+        function renderCharts() {
+            // District Distribution Chart
+            const districtCounts = {};
+            irrigationData.forEach(zone => {
+                districtCounts[zone.district] = (districtCounts[zone.district] || 0) + 1;
+            });
+
+            const topDistricts = Object.entries(districtCounts)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+
+            const districtCtx = document.getElementById('districtChart').getContext('2d');
+            districtChart = new Chart(districtCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: topDistricts.map(d => d[0]),
+                    datasets: [{
+                        data: topDistricts.map(d => d[1]),
+                        backgroundColor: ['#dc2626', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: '#9ca3af',
+                                padding: 10,
+                                font: {
+                                    size: 10
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Alert Trend Chart
+            const trendCtx = document.getElementById('alertTrendChart').getContext('2d');
+            alertTrendChart = new Chart(trendCtx, {
+                type: 'line',
+                data: {
+                    labels: ['6h', '5h', '4h', '3h', '2h', '1h', 'Now'],
+                    datasets: [{
+                        label: 'Alerts',
+                        data: [12, 19, 15, 25, 22, 30, 28],
+                        borderColor: '#f59e0b',
+                        backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#f59e0b'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#9ca3af'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#9ca3af'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Filter Risk Level
+        function filterRiskLevel(level) {
+            document.querySelectorAll('.filter-risk-btn').forEach(btn => {
+                btn.classList.remove('active', 'bg-blue-500', 'text-white');
+            });
+            event.target.classList.add('active', 'bg-blue-500', 'text-white');
+            displayFloodZones(level);
+        }
+
+        // Toggle Layer
+        function toggleLayer(layerType) {
+            if (layerType === 'heatmap') {
+                if (map.hasLayer(heatmapLayer)) {
+                    map.removeLayer(heatmapLayer);
+                } else {
+                    heatmapLayer.addTo(map);
+                }
+            }
+        }
+
+        // Update Timestamp
+        function updateTimestamp() {
+            const now = new Date();
+            const formatted = now.toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            document.getElementById('headerLastUpdate').textContent = formatted;
+        }
+
+        // Simulate Real-time Updates
+        function simulateRealTimeUpdates() {
+            // Add new alert
+            const newAlert = {
+                id: Date.now(),
+                severity: ['critical', 'high', 'medium'][Math.floor(Math.random() * 3)],
+                message: 'New flood warning issued',
+                district: irrigationData[Math.floor(Math.random() * irrigationData.length)]?.district || 'Unknown',
+                time: new Date().toISOString()
+            };
+            floodAlerts.unshift(newAlert);
+            floodAlerts = floodAlerts.slice(0, 10);
+            displayAlerts();
+
+            // Update notification badge
+            const badge = document.getElementById('notificationBadge');
+            badge.textContent = parseInt(badge.textContent) + 1;
+
+            // Add to timeline
+            addTimelineUpdate(newAlert.message);
+        }
+
+        // Add Timeline Update
+        function addTimelineUpdate(message) {
+            const timeline = document.getElementById('updatesTimeline');
+            const newUpdate = document.createElement('div');
+            newUpdate.className = 'timeline-item';
+            newUpdate.innerHTML = `
+                <p class="text-xs text-gray-400">Just now</p>
+                <p class="text-sm font-semibold mt-1">${message}</p>
+            `;
+            timeline.insertBefore(newUpdate, timeline.firstChild);
+            
+            // Keep only last 5 updates
+            while (timeline.children.length > 5) {
+                timeline.removeChild(timeline.lastChild);
+            }
+        }
+
+        // Toggle Checklist Item
+        function toggleChecklistItem(element) {
+            const checkbox = element.querySelector('input[type="checkbox"]');
+            checkbox.checked = !checkbox.checked;
+            element.classList.toggle('completed', checkbox.checked);
+        }
+
+        // Open Emergency Modal
+        function openEmergencyModal() {
+            document.getElementById('emergencyModal').classList.remove('hidden');
+        }
+
+        // Close Emergency Modal
+        function closeEmergencyModal() {
+            document.getElementById('emergencyModal').classList.add('hidden');
+        }
+
+        // Quick Action Functions
+        function reportIncident() {
+            alert('Incident Report Feature: This would open a form to report flood incidents with location and photos.');
+        }
+
+        function findShelter() {
+            alert('Finding nearest evacuation shelter based on your location...');
+        }
+
+        function requestHelp() {
+            alert('Emergency Help Request: This would notify nearby emergency teams of your location and situation.');
+        }
+
+        function shareLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(position => {
+                    alert(`Location shared: ${position.coords.latitude}, ${position.coords.longitude}`);
+                });
+            }
+        }
+
+        function initiateEvacuation(zoneId) {
+            alert(`Evacuation initiated for zone ${zoneId}. Emergency teams have been notified.`);
+        }
+
+        function navigateToShelter(lat, lng) {
+            window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
+        }
+
+        // Refresh All Data
+        function refreshAllData() {
+            location.reload();
+        }
+
+        // Toggle Notifications
+        function toggleNotifications() {
+            alert('Notifications panel would open here showing all recent alerts and updates.');
+        }
+
+        // Dismiss Alert Banner
+        function dismissAlert() {
+            document.getElementById('emergencyBanner').classList.add('hidden');
+        }
+
+        // Show emergency banner on high alerts
+        if (Math.random() > 0.5) {
+            document.getElementById('emergencyBanner').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
